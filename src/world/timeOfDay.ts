@@ -22,7 +22,7 @@ const DAY_ZENITH = new THREE.Color(0x16459e);
 const GOLDEN_ZENITH = new THREE.Color(0x1c3370);
 const NIGHT_ZENITH = new THREE.Color(0x030714);
 
-const DAY_HORIZON = new THREE.Color(0x9ec4e8);
+const DAY_HORIZON = new THREE.Color(0xa9c4d8);
 const GOLDEN_HORIZON = new THREE.Color(0xf58238);
 const NIGHT_HORIZON = new THREE.Color(0x0a1326);
 
@@ -44,7 +44,7 @@ export function createTimeOfDaySystem(
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 20;
   sunLight.shadow.camera.far = 520;
-  const d = 140;
+  const d = 90;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -61,6 +61,9 @@ export function createTimeOfDaySystem(
   scene.fog = fog;
 
   const sunDirection = new THREE.Vector3();
+  const shadowRight = new THREE.Vector3();
+  const shadowUp = new THREE.Vector3();
+  const snapped = new THREE.Vector3();
   const moonDirection = new THREE.Vector3();
   const tmpZenith = new THREE.Color();
   const tmpHorizon = new THREE.Color();
@@ -98,8 +101,18 @@ export function createTimeOfDaySystem(
     // Key directional light swaps gracefully between sun and moonlight
     const isNightLight = elev < -0.06;
     const activeDir = isNightLight ? moonDirection : sunDirection;
-    sunLight.position.copy(shadowCenter).addScaledVector(activeDir, 240);
-    sunLight.target.position.copy(shadowCenter);
+    // Snap the shadow frustum to whole texels so edges don't crawl as the player walks
+    shadowRight.set(0, 1, 0).cross(activeDir).normalize();
+    shadowUp.copy(activeDir).cross(shadowRight).normalize();
+    const texel = (d * 2) / sunLight.shadow.mapSize.x;
+    const sx = shadowCenter.dot(shadowRight);
+    const sy = shadowCenter.dot(shadowUp);
+    snapped
+      .copy(shadowCenter)
+      .addScaledVector(shadowRight, Math.round(sx / texel) * texel - sx)
+      .addScaledVector(shadowUp, Math.round(sy / texel) * texel - sy);
+    sunLight.position.copy(snapped).addScaledVector(activeDir, 240);
+    sunLight.target.position.copy(snapped);
     sunLight.target.updateMatrixWorld();
 
     if (isNightLight) {
@@ -107,7 +120,7 @@ export function createTimeOfDaySystem(
       sunLight.intensity = 0.55 * clamp(-elev * 4, 0.2, 1);
     } else {
       sunLight.color.copy(tmpSunColor);
-      sunLight.intensity = 0.8 + dayAmount * 2.55;
+      sunLight.intensity = 0.8 + dayAmount * 2.9;
     }
 
     // Hemisphere ambient fill
@@ -117,7 +130,7 @@ export function createTimeOfDaySystem(
       0.08 + dayAmount * 0.22,
       0.07 + dayAmount * 0.14,
     );
-    hemiLight.intensity = 0.22 + dayAmount * 0.58;
+    hemiLight.intensity = 0.22 + dayAmount * 0.42;
 
     // Atmosphere fog matches horizon closely for seamless distant blending
     fog.color.copy(tmpHorizon);

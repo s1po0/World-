@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/config';
 import { createRng, fbm2D } from '../core/noise';
 import type { GroundSpot } from '../fx/contactShadows';
-import { queryRoad } from './roadPath';
+import { queryRoad, ROAD_POINTS } from './roadPath';
 import type { TerrainSystem } from './terrain';
 
 export interface FoliageSystem {
@@ -20,6 +20,7 @@ export interface FoliageSystem {
 export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem): FoliageSystem {
   const rng = createRng(WORLD_CONFIG.seed + 555);
   const maxTrees = 1250;
+  const maxRoadside = 220;
   const maxRocks = 420;
   const maxGrass = 3200;
 
@@ -65,10 +66,10 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
       );
   };
 
-  const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, maxTrees);
-  const tier1Mesh = new THREE.InstancedMesh(tier1Geo, foliageMat, maxTrees);
-  const tier2Mesh = new THREE.InstancedMesh(tier2Geo, foliageMat, maxTrees);
-  const tier3Mesh = new THREE.InstancedMesh(tier3Geo, foliageMat, maxTrees);
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, maxTrees + maxRoadside);
+  const tier1Mesh = new THREE.InstancedMesh(tier1Geo, foliageMat, maxTrees + maxRoadside);
+  const tier2Mesh = new THREE.InstancedMesh(tier2Geo, foliageMat, maxTrees + maxRoadside);
+  const tier3Mesh = new THREE.InstancedMesh(tier3Geo, foliageMat, maxTrees + maxRoadside);
 
   trunkMesh.castShadow = true;
   trunkMesh.receiveShadow = true;
@@ -88,28 +89,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
   let attempts = 0;
   const spread = WORLD_CONFIG.islandRadius * 0.94;
 
-  while (treeCount < maxTrees && attempts < maxTrees * 14) {
-    attempts++;
-    const x = (rng() * 2 - 1) * spread;
-    const z = (rng() * 2 - 1) * spread;
-    const y = terrain.getHeight(x, z);
-
-    // Suitable forest elevation window
-    if (y < 4.4 || y > 49) continue;
-
-    // Keep landing beach & hidden village valley open
-    if (Math.hypot(x - terrain.spawnPoint.x, z - terrain.spawnPoint.z) < 28) continue;
-    if (Math.hypot(x - terrain.villageCenter.x, z - terrain.villageCenter.z) < 52) continue;
-
-    if ((queryRoad(x, z)?.dist ?? Infinity) < 6) continue;
-
-    // Natural forest clustering using low-frequency noise
-    const grove = fbm2D(x * 0.0085, z * 0.0085, 2, 2, 0.5, 313);
-    if (grove < -0.18 && rng() > 0.25) continue;
-
-    terrain.getNormal(x, z, normal);
-    if (normal.y < 0.80) continue;
-
+  const plantPine = (x: number, y: number, z: number) => {
     const scale = 0.72 + rng() * 0.78;
     const rotY = rng() * Math.PI * 2;
     dummy.position.set(x, y - 0.25, z);
@@ -134,6 +114,46 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     treePositions.push(new THREE.Vector3(x, y, z));
     groundSpots.push({ x, z, width: 4.4 * scale, length: 4.4 * scale, yaw: 0 });
     treeCount++;
+  };
+
+  while (treeCount < maxTrees && attempts < maxTrees * 14) {
+    attempts++;
+    const x = (rng() * 2 - 1) * spread;
+    const z = (rng() * 2 - 1) * spread;
+    const y = terrain.getHeight(x, z);
+
+    // Suitable forest elevation window
+    if (y < 4.4 || y > 49) continue;
+
+    // Keep landing beach & hidden village valley open
+    if (Math.hypot(x - terrain.spawnPoint.x, z - terrain.spawnPoint.z) < 28) continue;
+    if (Math.hypot(x - terrain.villageCenter.x, z - terrain.villageCenter.z) < 52) continue;
+
+    if ((queryRoad(x, z)?.dist ?? Infinity) < 6) continue;
+
+    // Natural forest clustering using low-frequency noise
+    const grove = fbm2D(x * 0.0085, z * 0.0085, 2, 2, 0.5, 313);
+    if (grove < -0.18 && rng() > 0.25) continue;
+
+    terrain.getNormal(x, z, normal);
+    if (normal.y < 0.80) continue;
+
+    plantPine(x, y, z);
+  }
+
+  // A loose avenue along the track so its shade falls across the mud
+  let side = 1;
+  for (let i = 8; i < ROAD_POINTS.length && treeCount < maxTrees + maxRoadside; i += 9) {
+    const p = ROAD_POINTS[i];
+    side = -side;
+    const off = side * (6.5 + rng() * 6);
+    const x = p.x - p.tz * off;
+    const z = p.z + p.tx * off;
+    const y = terrain.getHeight(x, z);
+    if (y < 2.2 || y > 52) continue;
+    if (Math.hypot(x - terrain.spawnPoint.x, z - terrain.spawnPoint.z) < 14) continue;
+    if ((queryRoad(x, z)?.dist ?? Infinity) < 6) continue;
+    plantPine(x, y, z);
   }
 
   trunkMesh.count = treeCount;

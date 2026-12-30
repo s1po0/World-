@@ -48,36 +48,92 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return v;
   }
 
+  const float PLANET_RADIUS = 6371e3;
+  const float ATMOSPHERE_RADIUS = 6471e3;
+  const vec3 BETA_RAYLEIGH = vec3(5.5e-6, 13.0e-6, 22.4e-6);
+  const float BETA_MIE = 13e-6;
+  const float HEIGHT_RAYLEIGH = 8e3;
+  const float HEIGHT_MIE = 1.2e3;
+  const int VIEW_STEPS = 14;
+  const int SUN_STEPS = 6;
+
+  float atmosphereExit(vec3 ro, vec3 rd) {
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - ATMOSPHERE_RADIUS * ATMOSPHERE_RADIUS;
+    return -b + sqrt(max(b * b - c, 0.0));
+  }
+
+  // Single-scattering atmosphere: Rayleigh gives blue skies and red sunsets,
+  // Mie gives the hazy glow around the sun.
+  vec3 scatter(vec3 rd, vec3 sunDir) {
+    vec3 ro = vec3(0.0, PLANET_RADIUS + 400.0, 0.0);
+    float far = atmosphereExit(ro, rd);
+
+    float mu = dot(rd, sunDir);
+    float g = 0.76;
+    float phaseR = 0.0596831 * (1.0 + mu * mu);
+    float phaseM = 0.1193662 * ((1.0 - g * g) * (1.0 + mu * mu)) /
+      (pow(1.0 + g * g - 2.0 * mu * g, 1.5) * (2.0 + g * g));
+
+    vec3 sumR = vec3(0.0);
+    vec3 sumM = vec3(0.0);
+    float depthR = 0.0;
+    float depthM = 0.0;
+    float t = 0.0;
+
+    for (int i = 0; i < VIEW_STEPS; i++) {
+      // Quadratic spacing puts more samples in the dense air near the camera
+      float f = float(i + 1) / float(VIEW_STEPS);
+      float next = far * f * f;
+      float ds = next - t;
+      vec3 p = ro + rd * (t + ds * 0.5);
+      t = next;
+
+      float h = max(length(p) - PLANET_RADIUS, 0.0);
+      float dR = exp(-h / HEIGHT_RAYLEIGH) * ds;
+      float dM = exp(-h / HEIGHT_MIE) * ds;
+      depthR += dR;
+      depthM += dM;
+
+      float sunStep = atmosphereExit(p, sunDir) / float(SUN_STEPS);
+      float sunR = 0.0;
+      float sunM = 0.0;
+      bool blocked = false;
+      for (int j = 0; j < SUN_STEPS; j++) {
+        vec3 q = p + sunDir * (float(j) + 0.5) * sunStep;
+        float qh = length(q) - PLANET_RADIUS;
+        if (qh < 0.0) { blocked = true; break; }
+        sunR += exp(-qh / HEIGHT_RAYLEIGH) * sunStep;
+        sunM += exp(-qh / HEIGHT_MIE) * sunStep;
+      }
+      if (blocked) continue;
+
+      vec3 transmit = exp(-(BETA_MIE * (depthM + sunM) + BETA_RAYLEIGH * (depthR + sunR)));
+      sumR += dR * transmit;
+      sumM += dM * transmit;
+    }
+
+    return 22.0 * (phaseR * BETA_RAYLEIGH * sumR + phaseM * BETA_MIE * sumM);
+  }
+
   vec3 computeSkyColor(vec3 dir, vec3 sunDir) {
     float sunHeight = clamp(sunDir.y, -1.0, 1.0);
     float dayAmount = smoothstep(-0.18, 0.25, sunHeight);
-    float goldenAmount = smoothstep(-0.14, 0.05, sunHeight) * (1.0 - smoothstep(0.08, 0.36, sunHeight));
 
-    float horizon = pow(1.0 - max(dir.y, 0.0), 3.6);
     float upperHorizon = pow(1.0 - max(dir.y, 0.0), 1.6);
 
-    vec3 dayZenith = vec3(0.08, 0.27, 0.62);
-    vec3 dayHorizon = vec3(0.58, 0.74, 0.90);
+    vec3 rayDir = normalize(vec3(dir.x, max(dir.y, 0.004), dir.z));
+    vec3 color = scatter(rayDir, sunDir) * 0.42;
+    // Counter the filmic curve's desaturation so the zenith stays blue
+    color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.22), 0.0);
 
-    vec3 goldenZenith = vec3(0.11, 0.20, 0.44);
-    vec3 goldenHorizon = vec3(0.96, 0.50, 0.22);
+    // Airglow so the night sky is deep blue rather than pure black
+    vec3 nightColor = mix(vec3(0.008, 0.014, 0.032), vec3(0.025, 0.045, 0.085), upperHorizon);
+    color += nightColor * (1.0 - dayAmount);
+    vec3 horiz = color;
 
-    vec3 nightZenith = vec3(0.008, 0.014, 0.032);
-    vec3 nightHorizon = vec3(0.025, 0.045, 0.085);
-
-    vec3 zenith = mix(nightZenith, dayZenith, dayAmount);
-    zenith = mix(zenith, goldenZenith, goldenAmount * 0.75);
-
-    vec3 horiz = mix(nightHorizon, dayHorizon, dayAmount);
-    horiz = mix(horiz, goldenHorizon, goldenAmount * 0.92);
-
-    vec3 color = mix(zenith, horiz, mix(upperHorizon, horizon, 0.65));
-
-    // Mie forward scattering halo around sun
     float sunDot = max(dot(dir, sunDir), 0.0);
-    float mieHalo = pow(sunDot, 8.0) * 0.38 + pow(sunDot, 64.0) * 0.85;
     vec3 sunTint = mix(vec3(1.0, 0.45, 0.16), vec3(1.0, 0.95, 0.84), smoothstep(-0.02, 0.28, sunHeight));
-    color += sunTint * mieHalo * smoothstep(-0.22, 0.04, sunHeight);
 
     // Crisp sun disc
     float sunDisc = smoothstep(0.99925, 0.99968, sunDot);
