@@ -1,3 +1,4 @@
+import type { GroundSpot } from '../fx/contactShadows';
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/config';
 import { clamp, createRng } from '../core/noise';
@@ -31,6 +32,8 @@ export interface VillageSystem {
   discovered: boolean;
   alertLevel: number; // 0..1
   alertGunshot: (origin: THREE.Vector3) => void;
+  /** Appends where each islander stands */
+  getFootprints: (out: GroundSpot[]) => void;
   update: (
     dt: number,
     elapsed: number,
@@ -436,6 +439,11 @@ export function createVillageSystem(scene: THREE.Scene, terrain: TerrainSystem):
       return alertLevel;
     },
     alertGunshot,
+    getFootprints: (out) => {
+      for (const npc of islanders) {
+        out.push({ x: npc.position.x, z: npc.position.z, width: 1.1, length: 1.1, yaw: 0 });
+      }
+    },
     update,
   };
 }

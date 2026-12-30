@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/config';
 import { clamp, createRng } from '../core/noise';
+import type { GroundSpot } from '../fx/contactShadows';
 import type { TerrainSystem } from '../world/terrain';
 import type { HitTarget } from './sniper';
 
@@ -41,6 +42,8 @@ interface BirdEntity {
 
 export interface WildlifeSystem {
   getHitTargets: () => HitTarget[];
+  /** Appends where each living animal stands */
+  getFootprints: (out: GroundSpot[]) => void;
   alertGunshot: (origin: THREE.Vector3) => void;
   update: (
     dt: number,
@@ -344,6 +347,15 @@ export function createWildlifeSystem(scene: THREE.Scene, terrain: TerrainSystem)
     return list;
   };
 
+  const getFootprints = (out: GroundSpot[]) => {
+    for (const a of animals) {
+      if (!a.alive) continue;
+      const width = a.species === 'wolf' ? 1.1 : 1.35;
+      const length = a.species === 'deer' ? 2.3 : 2.0;
+      out.push({ x: a.position.x, z: a.position.z, width, length, yaw: a.yaw });
+    }
+  };
+
   const alertGunshot = (origin: THREE.Vector3) => {
     for (const a of animals) {
       if (!a.alive) continue;
@@ -504,6 +516,7 @@ export function createWildlifeSystem(scene: THREE.Scene, terrain: TerrainSystem)
 
   return {
     getHitTargets,
+    getFootprints,
     alertGunshot,
     update,
   };

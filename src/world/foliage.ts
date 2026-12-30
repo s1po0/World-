@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/config';
 import { createRng, fbm2D } from '../core/noise';
+import type { GroundSpot } from '../fx/contactShadows';
 import { queryRoad } from './roadPath';
 import type { TerrainSystem } from './terrain';
 
 export interface FoliageSystem {
   treePositions: THREE.Vector3[];
+  /** Footprints of trunks and boulders for contact shading */
+  groundSpots: GroundSpot[];
   update: (elapsed: number) => void;
 }
 
@@ -79,6 +82,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
   const normal = new THREE.Vector3();
   const color = new THREE.Color();
   const treePositions: THREE.Vector3[] = [];
+  const groundSpots: GroundSpot[] = [];
 
   let treeCount = 0;
   let attempts = 0;
@@ -128,6 +132,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     tier3Mesh.setColorAt(treeCount, color);
 
     treePositions.push(new THREE.Vector3(x, y, z));
+    groundSpots.push({ x, z, width: 4.4 * scale, length: 4.4 * scale, yaw: 0 });
     treeCount++;
   }
 
@@ -189,6 +194,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     const shade = 0.28 + rng() * 0.2;
     color.setRGB(shade * 1.03, shade, shade * 0.95);
     rockMesh.setColorAt(rockCount, color);
+    groundSpots.push({ x, z, width: scale * 2.9, length: scale * 2.9, yaw: 0 });
     rockCount++;
   }
   rockMesh.count = rockCount;
@@ -256,6 +262,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
 
   return {
     treePositions,
+    groundSpots,
     update: (elapsed: number) => {
       windUniform.value = elapsed;
     },

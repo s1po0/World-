@@ -8,6 +8,7 @@ import { createTimeOfDaySystem } from './world/timeOfDay';
 import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
 import { createRoadSystem } from './world/road';
+import { createContactShadows, type GroundSpot } from './fx/contactShadows';
 import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
 import { createSniperSystem } from './game/sniper';
@@ -45,6 +46,9 @@ const sniper = createSniperSystem(scene, camera, terrain);
 const wildlife = createWildlifeSystem(scene, terrain);
 const village = createVillageSystem(scene, terrain);
 const campfires = createCampfireSystem(scene, terrain);
+
+const contactShadows = createContactShadows(scene, terrain, foliage.groundSpots);
+const footprints: GroundSpot[] = [];
 
 sniper.registerTargetsProvider(() => wildlife.getHitTargets());
 sniper.onShotFired = (origin) => {
@@ -138,6 +142,11 @@ function animate() {
     },
     (msg) => hud.showToast(msg, 3200),
   );
+
+  footprints.length = 0;
+  wildlife.getFootprints(footprints);
+  village.getFootprints(footprints);
+  contactShadows.update(footprints);
 
   campfires.update(dt, elapsed, player.state.position, (amt) => player.heal(amt));
 
