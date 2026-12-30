@@ -51,7 +51,8 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
   const material = new THREE.MeshStandardMaterial({
     map: textures.map,
     normalMap: textures.normalMap,
-    roughness: 0.95,
+    roughnessMap: textures.roughnessMap,
+    roughness: 1,
     metalness: 0,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -101,6 +102,19 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
         diffuseColor.rgb *= 0.78 + roadNoise(vRoadWorld.xz * 0.11) * 0.46;
         float puddle = smoothstep(0.25, 0.75, vPuddle + (roadNoise(vRoadWorld.xz * 2.7) - 0.5) * 0.3);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, puddle);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.045, puddle);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        // Standing water is level, apart from a faint breeze ripple
+        vec2 ripple = vec2(roadNoise(vRoadWorld.xz * 3.1), roadNoise(vRoadWorld.xz * 3.1 + 19.0)) - 0.5;
+        vec3 waterNormal = normalize((viewMatrix * vec4(ripple.x * 0.06, 1.0, ripple.y * 0.06, 0.0)).xyz);
+        normal = normalize(mix(normal, waterNormal, puddle));`,
       );
   };
 

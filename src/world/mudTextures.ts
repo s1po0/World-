@@ -133,6 +133,7 @@ function normalsFrom(height: Float32Array): Uint8ClampedArray<ArrayBuffer> {
 export interface MudTextures {
   map: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
 }
 
 export function createMudTextures(): MudTextures {
@@ -158,5 +159,16 @@ export function createMudTextures(): MudTextures {
       albedo[i * 4 + 3] = 255;
     }
   }
-  return { map: toTexture(albedo, true), normalMap: toTexture(normalsFrom(height), false) };
+  // Damp hollows are glossy, dry crests and stones stay matte (three.js reads green)
+  const rough = new Uint8ClampedArray(SIZE * SIZE * 4);
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const dry = clamp(smoothstep(0.04, 0.45, height[i]) + pebble[i], 0, 1);
+    const value = (0.34 + dry * 0.62) * 255;
+    rough.set([value, value, value, 255], i * 4);
+  }
+  return {
+    map: toTexture(albedo, true),
+    normalMap: toTexture(normalsFrom(height), false),
+    roughnessMap: toTexture(rough, false),
+  };
 }
