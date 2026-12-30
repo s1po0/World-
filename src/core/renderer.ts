@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { CinematicPass } from '../fx/cinematicPass';
 import { QUALITY } from './config';
 
 export interface RenderPipeline {
   renderer: THREE.WebGLRenderer;
   composer: EffectComposer;
   bloomPass: UnrealBloomPass;
+  cinematic: CinematicPass;
   resize: (width: number, height: number) => void;
   render: () => void;
 }
@@ -43,8 +44,8 @@ export function createRenderPipeline(
     Math.max(1, window.innerWidth * pixelRatio),
     Math.max(1, window.innerHeight * pixelRatio),
     {
+      // Anti-aliasing happens in the cinematic pass's own target
       type: THREE.HalfFloatType,
-      samples: 4,
     },
   );
 
@@ -52,8 +53,8 @@ export function createRenderPipeline(
   composer.setPixelRatio(pixelRatio);
   composer.setSize(window.innerWidth, window.innerHeight);
 
-  const renderPass = new RenderPass(scene, camera);
-  composer.addPass(renderPass);
+  const cinematic = new CinematicPass(scene, camera);
+  composer.addPass(cinematic);
 
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -81,6 +82,7 @@ export function createRenderPipeline(
     renderer,
     composer,
     bloomPass,
+    cinematic,
     resize,
     render: () => composer.render(),
   };

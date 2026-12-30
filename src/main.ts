@@ -224,6 +224,7 @@ function animate() {
   }
 
   reflection.render(scene, camera);
+  pipeline.cinematic.setSun(timeOfDay.sunDirection, timeOfDay.sunLight.color);
   pipeline.render();
 }
 
