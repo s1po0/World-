@@ -118,7 +118,13 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
         // Large-scale variation hides the texture repeat
         diffuseColor.rgb *= 0.78 + roadNoise(vRoadWorld.xz * 0.11) * 0.46;
         float puddle = smoothstep(0.25, 0.75, vPuddle + (roadNoise(vRoadWorld.xz * 2.7) - 0.5) * 0.3);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, puddle);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, puddle);
+        // Near the summit, snow lies on the verges and crown but the ruts stay churned
+        float ruts = exp(-pow((vMapUv.x - 0.29) / 0.09, 2.0)) + exp(-pow((vMapUv.x - 0.71) / 0.09, 2.0));
+        float snow = smoothstep(46.0, 57.0, vRoadWorld.y + (roadNoise(vRoadWorld.xz * 0.7) - 0.5) * 9.0);
+        snow *= 1.0 - clamp(ruts, 0.0, 1.0) * 0.75;
+        puddle *= 1.0 - snow;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.76, 0.82), snow);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',

@@ -147,6 +147,64 @@ function createMicroNormalTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Cheap subsurface scattering for snow: sunlight wraps past the shadow line and
+ * bleeds through toward the viewer as a cold blue glow.
+ */
+function addSnowScattering(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aSnow;
+        varying float vSnow;
+        varying vec3 vSnowWorld;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vSnow = aSnow;
+        vSnowWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vSnow;
+        varying vec3 vSnowWorld;`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.62, vSnow);`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        if (vSnow > 0.001) {
+          vec3 toSun = directionalLights[0].direction;
+          vec3 sunColor = directionalLights[0].color;
+          vec3 toEye = normalize(vViewPosition);
+          float ndl = dot(normal, toSun);
+          float wrap = clamp((ndl + 0.75) / 1.75, 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
+          float through = pow(clamp(dot(toEye, -normalize(toSun + normal * 0.45)), 0.0, 1.0), 3.0);
+          vec3 ice = vec3(0.34, 0.6, 1.0);
+          reflectedLight.directDiffuse += vSnow * sunColor * ice * (wrap * 0.2 + through * 0.32 + 0.025);
+
+          // Sparse ice crystals that glint as the view moves
+          vec3 cell = floor(vSnowWorld * 14.0);
+          float seed = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          float facing = pow(max(dot(normal, normalize(toSun + toEye)), 0.0), 12.0);
+          float nearby = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition));
+          reflectedLight.directSpecular += vSnow * sunColor * step(0.993, seed) * facing * nearby * 1.6;
+        }
+        #endif`,
+      );
+  };
+}
+
 export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
   const worldSize = WORLD_CONFIG.worldSize;
   const segments = 240;
@@ -180,6 +238,7 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
   const cSnow = new THREE.Color(0xdbe3ea);
   const cVillageDirt = new THREE.Color(0x73624b);
   const tmpColor = new THREE.Color();
+  const snowAmount = new Float32Array(vertexCount);
 
   for (let i = 0; i < vertexCount; i++) {
     const x = posAttr.getX(i);
@@ -198,10 +257,8 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
       tmpColor.copy(cDrySand).lerp(cMeadow, smoothstep(1.8, 4.5, y));
     } else if (y < 42) {
       tmpColor.copy(cForestFloor).lerp(cMeadow, macroTint);
-    } else if (y < 68) {
-      tmpColor.copy(cAlpineGrass).lerp(cRock, smoothstep(46, 68, y));
     } else {
-      tmpColor.copy(cRock).lerp(cSnow, smoothstep(66, 86, y) * smoothstep(0.45, 0.14, slope));
+      tmpColor.copy(cAlpineGrass).lerp(cRock, smoothstep(46, 68, y));
     }
 
     // Exposed cliff rock on steep slopes
@@ -210,6 +267,12 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
       const cliffShade = tmpColor.clone().copy(cRock).lerp(cDarkCliff, smoothstep(0.32, 0.65, slope));
       tmpColor.lerp(cliffShade, rockBlend);
     }
+
+    // Snow settles on the gentler ground of the summits
+    const snow =
+      smoothstep(45, 55, y + (macroTint - 0.5) * 12) * (1 - smoothstep(0.2, 0.46, slope));
+    tmpColor.lerp(cSnow, snow);
+    snowAmount[i] = snow;
 
     // Subtle dirt path clearing inside the isolated village valley
     const vDist = Math.hypot(x - VILLAGE_X, z - VILLAGE_Z);
@@ -226,6 +289,7 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
   }
 
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('aSnow', new THREE.BufferAttribute(snowAmount, 1));
 
   const normalMap = createMicroNormalTexture();
   const material = new THREE.MeshStandardMaterial({
@@ -235,6 +299,8 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
     normalMap,
     normalScale: new THREE.Vector2(0.55, 0.55),
   });
+
+  addSnowScattering(material);
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'IslandTerrain';
