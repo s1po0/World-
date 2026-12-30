@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm2D } from '../core/noise';
+import type { ReflectionUniforms } from '../fx/puddleReflection';
 import { createMudTextures, MUD_TILE_LENGTH } from './mudTextures';
 import { puddleAmount, ROAD_POINTS, ROAD_WIDTH, rutShape } from './roadPath';
 import type { TerrainSystem } from './terrain';
@@ -9,6 +10,7 @@ const ACROSS = 16;
 export interface RoadSystem {
   mesh: THREE.Mesh;
   material: THREE.MeshStandardMaterial;
+  reflectionUniforms: ReflectionUniforms;
 }
 
 /** A ribbon draped over the rendered terrain surface, textured with procedural mud */
@@ -59,12 +61,22 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
     polygonOffsetUnits: -2,
   });
 
+  const reflectionUniforms: ReflectionUniforms = {
+    uReflection: { value: null },
+    uReflectionMatrix: { value: new THREE.Matrix4() },
+    uPlaneY: { value: 0 },
+    uReflectionOn: { value: 0 },
+  };
+
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, reflectionUniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         attribute float aPuddle;
+        uniform mat4 uReflectionMatrix;
+        varying vec4 vReflectionCoord;
         varying float vPuddle;
         varying vec3 vRoadWorld;`,
       )
@@ -72,7 +84,8 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vPuddle = aPuddle;
-        vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vReflectionCoord = uReflectionMatrix * vec4(vRoadWorld, 1.0);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -80,6 +93,10 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
         `#include <common>
         varying float vPuddle;
         varying vec3 vRoadWorld;
+        varying vec4 vReflectionCoord;
+        uniform sampler2D uReflection;
+        uniform float uPlaneY;
+        uniform float uReflectionOn;
         float roadHash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
         }
@@ -115,6 +132,20 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
         vec2 ripple = vec2(roadNoise(vRoadWorld.xz * 3.1), roadNoise(vRoadWorld.xz * 3.1 + 19.0)) - 0.5;
         vec3 waterNormal = normalize((viewMatrix * vec4(ripple.x * 0.06, 1.0, ripple.y * 0.06, 0.0)).xyz);
         normal = normalize(mix(normal, waterNormal, puddle));`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uReflectionOn > 0.5 && vReflectionCoord.w > 0.0) {
+          vec4 coord = vReflectionCoord;
+          coord.xy += ripple * 0.018 * coord.w;
+          vec3 mirrored = texture2DProj(uReflection, coord).rgb;
+          float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          float fresnel = 0.16 + 0.84 * pow(1.0 - facing, 3.0);
+          // Fade where the road has climbed or dropped away from the mirror plane
+          float level = 1.0 - smoothstep(0.5, 1.6, abs(vRoadWorld.y - uPlaneY));
+          outgoingLight = mix(outgoingLight, mirrored, puddle * level * clamp(fresnel * 1.5, 0.0, 0.95));
+        }
+        #include <opaque_fragment>`,
       );
   };
 
@@ -123,5 +154,5 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  return { mesh, material };
+  return { mesh, material, reflectionUniforms };
 }

@@ -8,6 +8,8 @@ const SKY_VERTEX_SHADER = /* glsl */ `
     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
     vWorldDirection = normalize(position);
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
+    // Pin to the far plane so the mirror camera's tilted frustum can't clip the sky
+    gl_Position.z = gl_Position.w;
   }
 `;
 

@@ -8,6 +8,7 @@ import { createTimeOfDaySystem } from './world/timeOfDay';
 import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
 import { createRoadSystem } from './world/road';
+import { createPuddleReflection } from './fx/puddleReflection';
 import { createContactShadows, type GroundSpot } from './fx/contactShadows';
 import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
@@ -36,7 +37,7 @@ const ocean = createOceanSystem(scene);
 const terrain = createTerrainSystem(scene);
 ocean.setHeightMap(terrain.heightMapTexture, WORLD_CONFIG.worldSize);
 const foliage = createFoliageSystem(scene, terrain);
-createRoadSystem(scene, terrain);
+const road = createRoadSystem(scene, terrain);
 const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
 
 const hud = createHudSystem(uiRoot);
@@ -49,6 +50,13 @@ const campfires = createCampfireSystem(scene, terrain);
 
 const contactShadows = createContactShadows(scene, terrain, foliage.groundSpots);
 const footprints: GroundSpot[] = [];
+
+const reflection = createPuddleReflection(
+  pipeline.renderer,
+  terrain,
+  road.mesh,
+  road.reflectionUniforms,
+);
 
 sniper.registerTargetsProvider(() => wildlife.getHitTargets());
 sniper.onShotFired = (origin) => {
@@ -192,6 +200,7 @@ function animate() {
     });
   }
 
+  reflection.render(scene, camera);
   pipeline.render();
 }
 
