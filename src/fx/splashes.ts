@@ -134,7 +134,7 @@ export function createSplashSystem(scene: THREE.Scene, terrain: TerrainSystem): 
       alphas[i] = Math.max(0, Math.min(1, (life[i] / maxLife[i]) * 1.6)) * 0.85;
     }
     for (const name of ['position', 'aColor', 'aSize', 'aAlpha']) {
-      geometry.attributes[name].needsUpdate = true;
+      (geometry.attributes[name] as THREE.BufferAttribute).needsUpdate = true;
     }
   };
 
