@@ -7,6 +7,7 @@ import { createOceanSystem } from './world/ocean';
 import { createTimeOfDaySystem } from './world/timeOfDay';
 import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
+import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
 import { createSniperSystem } from './game/sniper';
 import { createWildlifeSystem } from './game/wildlife';
@@ -37,8 +38,12 @@ const hud = createHudSystem(uiRoot);
 const player = createPlayerController(camera, canvas, terrain);
 const sniper = createSniperSystem(scene, camera, terrain);
 const wildlife = createWildlifeSystem(scene, terrain);
+const village = createVillageSystem(scene, terrain);
 sniper.registerTargetsProvider(() => wildlife.getHitTargets());
-sniper.onShotFired = (origin) => wildlife.alertGunshot(origin);
+sniper.onShotFired = (origin) => {
+  wildlife.alertGunshot(origin);
+  village.alertGunshot(origin);
+};
 sniper.onBulletHit = (ev) => hud.showHitMarker(ev.isHeadshot);
 
 hud.onStartClick(() => player.lock());
@@ -82,6 +87,19 @@ function animate() {
     },
   );
 
+  village.update(
+    dt,
+    elapsed,
+    player.state.position,
+    player.state.noiseLevel,
+    timeOfDay.nightFactor > 0.45,
+    () => {
+      player.addScore(500);
+      hud.showToast('DISCOVERED: Hidden Valley Village — An isolated tribe untouched by the outside world (+500)', 5200);
+    },
+    (msg) => hud.showToast(msg, 3200),
+  );
+
   shadowCenter.set(player.state.position.x, 0, player.state.position.z);
   sky.update(elapsed, camera.position);
   ocean.update(elapsed);
@@ -113,8 +131,8 @@ function animate() {
       holdingBreath: sniper.holdingBreath,
       nightVision: false,
       stealth: player.state.crouching,
-      alertLevel: 0,
-      villageDiscovered: false,
+      alertLevel: village.alertLevel,
+      villageDiscovered: village.discovered,
       statusMessage: null,
       isLocked: player.state.isLocked,
     });
