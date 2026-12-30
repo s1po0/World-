@@ -35,7 +35,7 @@ const VILLAGE_FLAT_RADIUS = 58;
 
 /** Coordinates for the southern landing beach where the player starts */
 const SPAWN_X = -18;
-const SPAWN_Z = 475;
+const SPAWN_Z = 345;
 
 /**
  * Computes deterministic world elevation at (x, z) in meters.
