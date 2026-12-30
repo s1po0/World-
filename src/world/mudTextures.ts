@@ -109,8 +109,30 @@ function toTexture(pixels: Uint8ClampedArray<ArrayBuffer>, srgb: boolean): THREE
   return tex;
 }
 
+/** Tangent-space normals from the height field, wrapping at both seams */
+function normalsFrom(height: Float32Array): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(SIZE * SIZE * 4);
+  const strength = 9;
+  for (let y = 0; y < SIZE; y++) {
+    const up = ((y + 1) % SIZE) * SIZE;
+    const down = ((y - 1 + SIZE) % SIZE) * SIZE;
+    for (let x = 0; x < SIZE; x++) {
+      const nx = (height[y * SIZE + ((x - 1 + SIZE) % SIZE)] - height[y * SIZE + ((x + 1) % SIZE)]) * strength;
+      const ny = (height[down + x] - height[up + x]) * strength;
+      const len = Math.hypot(nx, ny, 1);
+      const i = (y * SIZE + x) * 4;
+      out[i] = ((nx / len) * 0.5 + 0.5) * 255;
+      out[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+      out[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
 export interface MudTextures {
   map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
 }
 
 export function createMudTextures(): MudTextures {
@@ -136,5 +158,5 @@ export function createMudTextures(): MudTextures {
       albedo[i * 4 + 3] = 255;
     }
   }
-  return { map: toTexture(albedo, true) };
+  return { map: toTexture(albedo, true), normalMap: toTexture(normalsFrom(height), false) };
 }

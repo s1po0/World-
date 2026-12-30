@@ -50,6 +50,7 @@ export function createRoadSystem(scene: THREE.Scene, terrain: TerrainSystem): Ro
   const textures = createMudTextures();
   const material = new THREE.MeshStandardMaterial({
     map: textures.map,
+    normalMap: textures.normalMap,
     roughness: 0.95,
     metalness: 0,
     polygonOffset: true,
