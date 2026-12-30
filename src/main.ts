@@ -7,6 +7,7 @@ import { createOceanSystem } from './world/ocean';
 import { createTimeOfDaySystem } from './world/timeOfDay';
 import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
+import { createRoadSystem } from './world/road';
 import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
 import { createSniperSystem } from './game/sniper';
@@ -34,6 +35,7 @@ const ocean = createOceanSystem(scene);
 const terrain = createTerrainSystem(scene);
 ocean.setHeightMap(terrain.heightMapTexture, WORLD_CONFIG.worldSize);
 const foliage = createFoliageSystem(scene, terrain);
+createRoadSystem(scene, terrain);
 const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
 
 const hud = createHudSystem(uiRoot);

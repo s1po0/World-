@@ -21,6 +21,8 @@ export interface TerrainSystem {
   mesh: THREE.Mesh;
   heightMapTexture: THREE.DataTexture;
   getHeight: (x: number, z: number) => number;
+  /** Height of the rendered (triangulated) mesh, for decals that must not sink into it */
+  getSurfaceHeight: (x: number, z: number) => number;
   getNormal: (x: number, z: number, target?: THREE.Vector3) => THREE.Vector3;
   getBiome: (x: number, z: number) => BiomeZone;
   spawnPoint: THREE.Vector3;
@@ -264,6 +266,26 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
 
   const getHeight = (x: number, z: number) => sampleTerrainHeight(x, z);
 
+  const vertexHeight = (ix: number, iz: number) => posAttr.getY(iz * (segments + 1) + ix);
+
+  const getSurfaceHeight = (x: number, z: number) => {
+    const gx = clamp((x / worldSize + 0.5) * segments, 0, segments - 1e-4);
+    const gz = clamp((z / worldSize + 0.5) * segments, 0, segments - 1e-4);
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const fx = gx - ix;
+    const fz = gz - iz;
+    // Same diagonal split as THREE.PlaneGeometry
+    const hb = vertexHeight(ix, iz + 1);
+    const hd = vertexHeight(ix + 1, iz);
+    if (fx + fz <= 1) {
+      const ha = vertexHeight(ix, iz);
+      return ha + (hd - ha) * fx + (hb - ha) * fz;
+    }
+    const hc = vertexHeight(ix + 1, iz + 1);
+    return hc + (hb - hc) * (1 - fx) + (hd - hc) * (1 - fz);
+  };
+
   const getNormal = (x: number, z: number, target = new THREE.Vector3()): THREE.Vector3 => {
     const eps = 1.2;
     const hL = sampleTerrainHeight(x - eps, z);
@@ -297,6 +319,7 @@ export function createTerrainSystem(scene: THREE.Scene): TerrainSystem {
     mesh,
     heightMapTexture,
     getHeight,
+    getSurfaceHeight,
     getNormal,
     getBiome,
     spawnPoint,

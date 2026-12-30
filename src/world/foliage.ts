@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../core/config';
 import { createRng, fbm2D } from '../core/noise';
+import { queryRoad } from './roadPath';
 import type { TerrainSystem } from './terrain';
 
 export interface FoliageSystem {
@@ -96,6 +97,8 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     if (Math.hypot(x - terrain.spawnPoint.x, z - terrain.spawnPoint.z) < 28) continue;
     if (Math.hypot(x - terrain.villageCenter.x, z - terrain.villageCenter.z) < 52) continue;
 
+    if ((queryRoad(x, z)?.dist ?? Infinity) < 6) continue;
+
     // Natural forest clustering using low-frequency noise
     const grove = fbm2D(x * 0.0085, z * 0.0085, 2, 2, 0.5, 313);
     if (grove < -0.18 && rng() > 0.25) continue;
@@ -176,6 +179,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     if (Math.hypot(x - terrain.villageCenter.x, z - terrain.villageCenter.z) < 38) continue;
 
     const scale = 0.6 + Math.pow(rng(), 2) * 3.4;
+    if ((queryRoad(x, z)?.dist ?? Infinity) < 4.5 + scale) continue;
     dummy.position.set(x, y - scale * 0.25, z);
     dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
     dummy.scale.set(scale * (0.8 + rng() * 0.5), scale * (0.7 + rng() * 0.4), scale * (0.8 + rng() * 0.5));
@@ -229,6 +233,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     const z = (rng() * 2 - 1) * spread * 0.85;
     const y = terrain.getHeight(x, z);
     if (y < 3.6 || y > 44) continue;
+    if ((queryRoad(x, z)?.dist ?? Infinity) < 4) continue;
     terrain.getNormal(x, z, normal);
     if (normal.y < 0.86) continue;
 

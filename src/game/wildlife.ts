@@ -295,7 +295,7 @@ export function createWildlifeSystem(scene: THREE.Scene, terrain: TerrainSystem)
 
   const leaveBloodMark = (pos: THREE.Vector3) => {
     const m = new THREE.Mesh(bloodGeo, bloodMat);
-    m.position.set(pos.x, terrain.getHeight(pos.x, pos.z) + 0.08, pos.z);
+    m.position.set(pos.x, terrain.getSurfaceHeight(pos.x, pos.z) + 0.18, pos.z);
     scene.add(m);
     bloodMarks.push(m);
     if (bloodMarks.length > 60) {
