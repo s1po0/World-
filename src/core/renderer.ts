@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { CinematicPass } from '../fx/cinematicPass';
+import { COLOR_GRADE_SHADER } from '../fx/colorGrade';
 import { QUALITY } from './config';
 
 export interface RenderPipeline {
@@ -67,6 +69,9 @@ export function createRenderPipeline(
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
+  const grade = new ShaderPass(COLOR_GRADE_SHADER);
+  composer.addPass(grade);
+
   const resize = (width: number, height: number) => {
     const dpr = Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio);
     camera.aspect = width / Math.max(1, height);
@@ -84,6 +89,9 @@ export function createRenderPipeline(
     bloomPass,
     cinematic,
     resize,
-    render: () => composer.render(),
+    render: () => {
+      grade.uniforms.uTime.value = performance.now() / 1000;
+      composer.render();
+    },
   };
 }
