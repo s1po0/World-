@@ -6,6 +6,8 @@ import { createRenderPipeline } from './core/renderer';
 import { createSkySystem } from './world/sky';
 import { createOceanSystem } from './world/ocean';
 import { createTimeOfDaySystem } from './world/timeOfDay';
+import { createTerrainSystem } from './world/terrain';
+import { createFoliageSystem } from './world/foliage';
 
 const canvas = document.getElementById('app-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root') as HTMLDivElement;
@@ -18,12 +20,16 @@ const camera = new THREE.PerspectiveCamera(
   0.2,
   WORLD_CONFIG.cameraFar,
 );
-camera.position.set(0, 28, 120);
 
 const pipeline = createRenderPipeline(canvas, scene, camera);
 const sky = createSkySystem(scene);
 const ocean = createOceanSystem(scene);
+const terrain = createTerrainSystem(scene);
+ocean.setHeightMap(terrain.heightMapTexture, WORLD_CONFIG.worldSize);
+const foliage = createFoliageSystem(scene, terrain);
 const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
+
+camera.position.set(terrain.spawnPoint.x + 120, 145, terrain.spawnPoint.z + 180);
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -74,6 +80,7 @@ function animate() {
   shadowCenter.set(camera.position.x, 0, camera.position.z);
   sky.update(elapsed, camera.position);
   ocean.update(elapsed);
+  foliage.update(elapsed);
   timeOfDay.update(dt, pipeline.renderer, scene, shadowCenter);
 
   uiSyncTimer += dt;
