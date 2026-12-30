@@ -8,6 +8,7 @@ import { createTimeOfDaySystem } from './world/timeOfDay';
 import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
 import { createPlayerController } from './game/player';
+import { createSniperSystem } from './game/sniper';
 import { createHudSystem } from './ui/hud';
 
 const canvas = document.getElementById('app-canvas') as HTMLCanvasElement;
@@ -33,6 +34,8 @@ const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
 
 const hud = createHudSystem(uiRoot);
 const player = createPlayerController(camera, canvas, terrain);
+const sniper = createSniperSystem(scene, camera, terrain);
+sniper.onBulletHit = (ev) => hud.showHitMarker(ev.isHeadshot);
 
 hud.onStartClick(() => player.lock());
 hud.onTimeSlider((h) => timeOfDay.setHour(h));
@@ -50,7 +53,9 @@ function animate() {
   const dt = Math.min(timer.getDelta(), 0.05);
   const elapsed = timer.elapsedTime;
 
-  player.update(dt, elapsed);
+  const aimSlowdown = sniper.scoped || sniper.binoculars ? 0.42 : 1;
+  player.update(dt, elapsed, aimSlowdown);
+  sniper.update(dt, elapsed, player.state.isLocked);
 
   shadowCenter.set(player.state.position.x, 0, player.state.position.z);
   sky.update(elapsed, camera.position);
@@ -66,21 +71,21 @@ function animate() {
       timeText: timeOfDay.getFormattedTime(),
       phase: timeOfDay.getPhaseName(),
       yaw: player.state.yaw,
-      windAngle: 0.4,
-      windSpeed: 2.4,
+      windAngle: Math.atan2(sniper.windDirection.y, sniper.windDirection.x),
+      windSpeed: sniper.windSpeed,
       health: player.state.health,
       maxHealth: player.state.maxHealth,
       stamina: player.state.stamina,
       maxStamina: player.state.maxStamina,
-      ammo: 5,
-      maxAmmo: 5,
-      reloading: false,
+      ammo: sniper.ammo,
+      maxAmmo: sniper.maxAmmo,
+      reloading: sniper.reloading,
       score: player.state.score,
       kills: player.state.kills,
-      rangeMeters: null,
-      scoped: false,
-      binoculars: false,
-      holdingBreath: false,
+      rangeMeters: sniper.rangeMeters,
+      scoped: sniper.scoped,
+      binoculars: sniper.binoculars,
+      holdingBreath: sniper.holdingBreath,
       nightVision: false,
       stealth: player.state.crouching,
       alertLevel: 0,
