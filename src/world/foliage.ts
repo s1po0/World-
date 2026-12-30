@@ -172,6 +172,7 @@ export function createFoliageSystem(scene: THREE.Scene, terrain: TerrainSystem):
     const z = (rng() * 2 - 1) * spread;
     const y = terrain.getHeight(x, z);
     if (y < 0.1 || y > 78) continue;
+    if (Math.hypot(x - terrain.spawnPoint.x, z - terrain.spawnPoint.z) < 28) continue;
     if (Math.hypot(x - terrain.villageCenter.x, z - terrain.villageCenter.z) < 38) continue;
 
     const scale = 0.6 + Math.pow(rng(), 2) * 3.4;

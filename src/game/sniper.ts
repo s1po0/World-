@@ -386,9 +386,9 @@ export function createSniperSystem(
       }
 
       rifleGroup.position.set(
-        0.26 + swayX * 2.2,
-        -0.24 + swayY * 2.2 - (reloading ? 0.11 : 0),
-        -0.42 + recoilOffset,
+        0.25 + swayX * 2.2,
+        -0.19 + swayY * 2.2 - (reloading ? 0.11 : 0),
+        -0.46 + recoilOffset,
       );
       rifleGroup.rotation.set(recoilPitch - (reloading ? 0.35 : 0), 0, 0);
 
