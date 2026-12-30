@@ -11,6 +11,8 @@ import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
 import { createSniperSystem } from './game/sniper';
 import { createWildlifeSystem } from './game/wildlife';
+import { createAudioSystem } from './game/audio';
+import { createCampfireSystem } from './game/campfire';
 import { createHudSystem } from './ui/hud';
 
 const canvas = document.getElementById('app-canvas') as HTMLCanvasElement;
@@ -35,18 +37,45 @@ const foliage = createFoliageSystem(scene, terrain);
 const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
 
 const hud = createHudSystem(uiRoot);
+const audio = createAudioSystem();
 const player = createPlayerController(camera, canvas, terrain);
 const sniper = createSniperSystem(scene, camera, terrain);
 const wildlife = createWildlifeSystem(scene, terrain);
 const village = createVillageSystem(scene, terrain);
+const campfires = createCampfireSystem(scene, terrain);
+
 sniper.registerTargetsProvider(() => wildlife.getHitTargets());
 sniper.onShotFired = (origin) => {
+  audio.playGunshot();
   wildlife.alertGunshot(origin);
   village.alertGunshot(origin);
 };
-sniper.onBulletHit = (ev) => hud.showHitMarker(ev.isHeadshot);
+sniper.onBulletHit = (ev) => {
+  audio.playHit(ev.isHeadshot);
+  hud.showHitMarker(ev.isHeadshot);
+};
 
-hud.onStartClick(() => player.lock());
+let nightVision = false;
+const forwardTmp = new THREE.Vector3();
+
+window.addEventListener('keydown', (e) => {
+  if (!player.state.isLocked) return;
+  if (e.code === 'KeyN') {
+    nightVision = !nightVision;
+    hud.showToast(nightVision ? 'NIGHT VISION ON' : 'NIGHT VISION OFF', 1400);
+  } else if (e.code === 'KeyF') {
+    player.getForwardDirection(forwardTmp);
+    forwardTmp.y = 0;
+    forwardTmp.normalize();
+    const ok = campfires.placeCampfire(player.state.position, forwardTmp);
+    hud.showToast(ok ? 'Campfire lit — warmth restores HP' : 'Cannot build campfire in water', 2200);
+  }
+});
+
+hud.onStartClick(() => {
+  audio.unlock();
+  player.lock();
+});
 hud.onTimeSlider((h) => timeOfDay.setHour(h));
 
 window.addEventListener('resize', () => {
@@ -64,6 +93,10 @@ function animate() {
 
   const aimSlowdown = sniper.scoped || sniper.binoculars ? 0.42 : 1;
   player.update(dt, elapsed, aimSlowdown);
+  if (player.consumeFootstep()) {
+    audio.playFootstep(player.state.isInWater, player.state.sprinting);
+  }
+
   sniper.update(dt, elapsed, player.state.isLocked);
   wildlife.update(
     dt,
@@ -94,17 +127,27 @@ function animate() {
     player.state.noiseLevel,
     timeOfDay.nightFactor > 0.45,
     () => {
+      audio.playDiscoveryChime();
       player.addScore(500);
-      hud.showToast('DISCOVERED: Hidden Valley Village — An isolated tribe untouched by the outside world (+500)', 5200);
+      hud.showToast(
+        'DISCOVERED: Hidden Valley Village — An isolated tribe untouched by the outside world (+500)',
+        5400,
+      );
     },
     (msg) => hud.showToast(msg, 3200),
   );
+
+  campfires.update(dt, elapsed, player.state.position, (amt) => player.heal(amt));
+
+  // Subtle exposure lift when Night Vision is engaged
+  pipeline.renderer.toneMappingExposure = nightVision ? 1.85 : 1.08;
 
   shadowCenter.set(player.state.position.x, 0, player.state.position.z);
   sky.update(elapsed, camera.position);
   ocean.update(elapsed);
   foliage.update(elapsed);
   timeOfDay.update(dt, pipeline.renderer, scene, shadowCenter);
+  audio.updateAmbience(player.state.position.y, sniper.windSpeed, timeOfDay.nightFactor > 0.45);
 
   uiTimer += dt;
   if (uiTimer >= 0.05) {
@@ -129,7 +172,7 @@ function animate() {
       scoped: sniper.scoped,
       binoculars: sniper.binoculars,
       holdingBreath: sniper.holdingBreath,
-      nightVision: false,
+      nightVision,
       stealth: player.state.crouching,
       alertLevel: village.alertLevel,
       villageDiscovered: village.discovered,
