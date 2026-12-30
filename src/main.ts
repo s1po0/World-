@@ -225,6 +225,7 @@ function animate() {
 
   reflection.render(scene, camera);
   pipeline.cinematic.setSun(timeOfDay.sunDirection, timeOfDay.sunLight.color);
+  pipeline.cinematic.setMotion(dt, player.state.sprinting, sniper.scoped || sniper.binoculars);
   pipeline.render();
 }
 
