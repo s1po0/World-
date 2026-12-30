@@ -30,6 +30,7 @@ export interface SniperSystem {
   windDirection: THREE.Vector2;
   onShotFired?: (origin: THREE.Vector3) => void;
   onBulletHit?: (ev: BulletEvent) => void;
+  onGroundImpact?: (position: THREE.Vector3) => void;
   registerTargetsProvider: (fn: () => HitTarget[]) => void;
   toggleNightVision?: () => void;
   update: (dt: number, elapsed: number, isLocked: boolean, baseFov?: number) => void;
@@ -465,6 +466,7 @@ export function createSniperSystem(
         // Terrain impact check
         if (!hit && p.position.y <= terrain.getHeight(p.position.x, p.position.z)) {
           spawnImpact(p.position, false);
+          system.onGroundImpact?.(p.position);
           hit = true;
         }
 

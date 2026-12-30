@@ -352,7 +352,8 @@ export function createWildlifeSystem(scene: THREE.Scene, terrain: TerrainSystem)
       if (!a.alive) continue;
       const width = a.species === 'wolf' ? 1.1 : 1.35;
       const length = a.species === 'deer' ? 2.3 : 2.0;
-      out.push({ x: a.position.x, z: a.position.z, width, length, yaw: a.yaw });
+      const speed = a.state === 'chase' || a.state === 'flee' ? 8.5 : a.state === 'wander' ? 2.2 : 0;
+      out.push({ x: a.position.x, z: a.position.z, width, length, yaw: a.yaw, speed });
     }
   };
 

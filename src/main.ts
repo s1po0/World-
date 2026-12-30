@@ -9,6 +9,7 @@ import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
 import { createRoadSystem } from './world/road';
 import { createPuddleReflection } from './fx/puddleReflection';
+import { createSplashSystem } from './fx/splashes';
 import { createContactShadows, type GroundSpot } from './fx/contactShadows';
 import { createVillageSystem } from './world/village';
 import { createPlayerController } from './game/player';
@@ -58,6 +59,9 @@ const reflection = createPuddleReflection(
   road.reflectionUniforms,
 );
 
+const splashes = createSplashSystem(scene, terrain);
+const drawingSize = new THREE.Vector2();
+
 sniper.registerTargetsProvider(() => wildlife.getHitTargets());
 sniper.onShotFired = (origin) => {
   audio.playGunshot();
@@ -68,6 +72,8 @@ sniper.onBulletHit = (ev) => {
   audio.playHit(ev.isHeadshot);
   hud.showHitMarker(ev.isHeadshot);
 };
+
+sniper.onGroundImpact = (at) => splashes.splash(at.x, at.z, 1.4);
 
 let nightVision = false;
 const forwardTmp = new THREE.Vector3();
@@ -109,6 +115,16 @@ function animate() {
   player.update(dt, elapsed, aimSlowdown);
   if (player.consumeFootstep()) {
     audio.playFootstep(player.state.isInWater, player.state.sprinting);
+    // Thrown slightly ahead of the boot so it shows in first person
+    player.getForwardDirection(forwardTmp);
+    const { position, sprinting, crouching } = player.state;
+    splashes.splash(
+      position.x + forwardTmp.x * 1.3,
+      position.z + forwardTmp.z * 1.3,
+      sprinting ? 1.25 : crouching ? 0.35 : 0.7,
+      forwardTmp.x,
+      forwardTmp.z,
+    );
   }
 
   sniper.update(dt, elapsed, player.state.isLocked);
@@ -155,6 +171,13 @@ function animate() {
   wildlife.getFootprints(footprints);
   village.getFootprints(footprints);
   contactShadows.update(footprints);
+
+  for (const f of footprints) {
+    // Running animals splash about five times a second, walkers less often
+    if (f.speed && Math.random() < dt * f.speed * 0.6) splashes.splash(f.x, f.z, 0.8);
+  }
+  pipeline.renderer.getDrawingBufferSize(drawingSize);
+  splashes.update(dt, drawingSize.y, 1 - timeOfDay.nightFactor * 0.82);
 
   campfires.update(dt, elapsed, player.state.position, (amt) => player.heal(amt));
 

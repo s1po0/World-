@@ -12,6 +12,8 @@ export interface GroundSpot {
   width: number;
   length: number;
   yaw: number;
+  /** Ground speed in m/s, for things that can kick up spray */
+  speed?: number;
 }
 
 const MAX_DYNAMIC = 64;
