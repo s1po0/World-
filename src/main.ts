@@ -9,6 +9,7 @@ import { createTerrainSystem } from './world/terrain';
 import { createFoliageSystem } from './world/foliage';
 import { createPlayerController } from './game/player';
 import { createSniperSystem } from './game/sniper';
+import { createWildlifeSystem } from './game/wildlife';
 import { createHudSystem } from './ui/hud';
 
 const canvas = document.getElementById('app-canvas') as HTMLCanvasElement;
@@ -35,6 +36,9 @@ const timeOfDay = createTimeOfDaySystem(scene, sky, ocean);
 const hud = createHudSystem(uiRoot);
 const player = createPlayerController(camera, canvas, terrain);
 const sniper = createSniperSystem(scene, camera, terrain);
+const wildlife = createWildlifeSystem(scene, terrain);
+sniper.registerTargetsProvider(() => wildlife.getHitTargets());
+sniper.onShotFired = (origin) => wildlife.alertGunshot(origin);
 sniper.onBulletHit = (ev) => hud.showHitMarker(ev.isHeadshot);
 
 hud.onStartClick(() => player.lock());
@@ -56,6 +60,27 @@ function animate() {
   const aimSlowdown = sniper.scoped || sniper.binoculars ? 0.42 : 1;
   player.update(dt, elapsed, aimSlowdown);
   sniper.update(dt, elapsed, player.state.isLocked);
+  wildlife.update(
+    dt,
+    elapsed,
+    player.state.position,
+    player.state.noiseLevel,
+    timeOfDay.nightFactor > 0.45,
+    (dmg) => {
+      player.damage(dmg);
+      hud.showToast('A wolf struck you!', 1600);
+    },
+    (species, isHeadshot, pts, dist) => {
+      player.addScore(pts, true);
+      const label = species.toUpperCase();
+      hud.showToast(
+        isHeadshot
+          ? `CRITICAL ${label} · ${Math.round(dist)}m (+${pts})`
+          : `${label} DOWN · ${Math.round(dist)}m (+${pts})`,
+        3200,
+      );
+    },
+  );
 
   shadowCenter.set(player.state.position.x, 0, player.state.position.z);
   sky.update(elapsed, camera.position);
